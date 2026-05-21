@@ -61,7 +61,7 @@ public class Usuario implements UserDetails {
     public Collection<? extends GrantedAuthority> getAuthorities() {
         // Mapeia o Enum de Perfil para o formato de Roles do Spring Security
         return List.of(new SimpleGrantedAuthority("ROLE_" + this.perfil.name()));
-    }
+    } // Manter o prefixo "ROLE_" para alinhar com a validação do metodo hasRole() nos Controllers e não quebrar o fluxo de autenticação do JWT.
 
     @Override
     public String getPassword() {
