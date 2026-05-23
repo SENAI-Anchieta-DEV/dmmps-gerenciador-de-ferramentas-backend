@@ -5,13 +5,16 @@ import com.example.dmmps_gerenciador_de_ferramentas_backend.application.dto.Empr
 import com.example.dmmps_gerenciador_de_ferramentas_backend.application.dto.EmprestimoResponseDTO;
 import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.entity.Emprestimo;
 import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.entity.Ferramenta;
+import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.entity.Ocorrencia;
 import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.entity.Usuario;
 import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.enums.EstadoConservacao;
 import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.enums.StatusEmprestimo;
 import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.enums.StatusFerramenta;
+import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.enums.StatusOcorrencia;
 import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.exceptions.*;
 import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.repository.EmprestimoRepository;
 import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.repository.FerramentaRepository;
+import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.repository.OcorrenciaRepository;
 import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.repository.UsuarioRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -27,13 +30,16 @@ public class EmprestimoService {
     private final EmprestimoRepository emprestimoRepository;
     private final FerramentaRepository ferramentaRepository;
     private final UsuarioRepository usuarioRepository;
+    private final OcorrenciaRepository ocorrenciaRepository;
 
     public EmprestimoService(EmprestimoRepository emprestimoRepository,
                              FerramentaRepository ferramentaRepository,
-                             UsuarioRepository usuarioRepository) {
+                             UsuarioRepository usuarioRepository,
+                             OcorrenciaRepository ocorrenciaRepository) {
         this.emprestimoRepository = emprestimoRepository;
         this.ferramentaRepository = ferramentaRepository;
         this.usuarioRepository = usuarioRepository;
+        this.ocorrenciaRepository = ocorrenciaRepository;
     }
 
     // --- 1. CHECK-OUT (RF07, RF09, RN01, RF33) ---
@@ -42,21 +48,19 @@ public class EmprestimoService {
         Ferramenta ferramenta = ferramentaRepository.findById(dados.ferramentaId())
                 .orElseThrow(() -> new FerramentaNaoEncontradaException(dados.ferramentaId()));
 
-        // RN01 — Impede check-out se ferramenta não estiver DISPONIVEL
+
         if (ferramenta.getStatus() != StatusFerramenta.DISPONIVEL) {
             throw new FerramentaIndisponivelException(dados.ferramentaId(), "Status atual: " + ferramenta.getStatus().name());
         }
 
-        // RF33 — Impede dois técnicos de pegar a mesma ferramenta simultaneamente
         emprestimoRepository.findByFerramentaIdAndStatusEmprestimo(dados.ferramentaId(), StatusEmprestimo.ABERTO)
                 .ifPresent(e -> { throw new FerramentaIndisponivelException(dados.ferramentaId(), "Já existe um empréstimo em aberto para esta ferramenta."); });
 
         Emprestimo novoEmprestimo = new Emprestimo();
         novoEmprestimo.setFerramenta(ferramenta);
-        novoEmprestimo.setUsuario(usuarioAutenticado); // Usuário vem do JWT
+        novoEmprestimo.setUsuario(usuarioAutenticado);
         novoEmprestimo.setStatusEmprestimo(StatusEmprestimo.ABERTO);
 
-        // Atualiza status da ferramenta para EM_USO automaticamente
         ferramenta.setStatus(StatusFerramenta.EM_USO);
         ferramentaRepository.save(ferramenta);
 
@@ -80,8 +84,33 @@ public class EmprestimoService {
         emprestimo.setStatusEmprestimo(StatusEmprestimo.FINALIZADO);
 
         Ferramenta ferramenta = emprestimo.getFerramenta();
+
+        // 🌟 BLOCO CONDICIONAL ATUALIZADO DE FORMA SEGURA SEM .blank()
         if (dados.estadoConservacao() == EstadoConservacao.DANIFICADA) {
             ferramenta.setStatus(StatusFerramenta.EM_MANUTENCAO); // RF13
+
+            /* =========================================================================
+               REGRA DE NEGÓCIO ATUALIZADA: CAPTURA DO FORMULÁRIO MANUAL DO FRONT-END
+               =========================================================================
+               Utiliza o metodo seguro .isEmpty() para verificar se o técnico preencheu
+               o Título e a Descrição. Caso positivo, grava o relato personalizado.
+            */
+            String tituloFinal = (dados.tituloOcorrencia() != null && !dados.tituloOcorrencia().trim().isEmpty())
+                    ? dados.tituloOcorrencia().trim()
+                    : "Avaria Detectada na Devolução";
+
+            String descricaoFinal = (dados.descricaoOcorrencia() != null && !dados.descricaoOcorrencia().trim().isEmpty())
+                    ? dados.descricaoOcorrencia().trim()
+                    : "Ocorrência aberta de forma automática pelo sistema: O ativo foi devolvido com o estado de conservação assinalado como DANIFICADO.";
+
+            Ocorrencia novaOcorrencia = new Ocorrencia();
+            novaOcorrencia.setFerramenta(ferramenta);
+            novaOcorrencia.setUsuario(emprestimo.getUsuario());
+            novaOcorrencia.setTitulo(tituloFinal);
+            novaOcorrencia.setDescricao(descricaoFinal);
+            novaOcorrencia.setStatusOcorrencia(StatusOcorrencia.EM_MANUTENCAO);
+
+            ocorrenciaRepository.save(novaOcorrencia);
         } else {
             ferramenta.setStatus(StatusFerramenta.DISPONIVEL); // RF12
         }
