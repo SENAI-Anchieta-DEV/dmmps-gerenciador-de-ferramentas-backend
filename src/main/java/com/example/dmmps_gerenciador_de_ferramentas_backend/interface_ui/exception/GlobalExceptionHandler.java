@@ -7,71 +7,67 @@ import com.example.dmmps_gerenciador_de_ferramentas_backend.domain.exceptions.Re
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.security.core.AuthenticationException;
 
-import org.springframework.security.access.AccessDeniedException;
 import java.util.HashMap;
 import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-    // --- 404 NOT FOUND ---
+
     @ExceptionHandler(RecursoNaoEncontradoException.class)
     public ProblemDetail handleRecursoNaoEncontrado(RecursoNaoEncontradoException ex, HttpServletRequest request) {
         return ProblemDetailUtils.buildProblem(
                 HttpStatus.NOT_FOUND,
-                "Recurso não encontrado",
+                "Recurso nao encontrado",
                 ex.getMessage(),
                 request.getRequestURI()
         );
     }
 
-    // --- 409 CONFLICT (Ferramenta já emprestada - RN01, RF33) ---
     @ExceptionHandler(FerramentaIndisponivelException.class)
     public ProblemDetail handleFerramentaIndisponivel(FerramentaIndisponivelException ex, HttpServletRequest request) {
         return ProblemDetailUtils.buildProblem(
                 HttpStatus.CONFLICT,
-                "Ferramenta indisponível",
+                "Ferramenta indisponivel",
                 ex.getMessage(),
                 request.getRequestURI()
         );
     }
 
-    // --- 409 CONFLICT (Duplicidade/Integridade) ---
     @ExceptionHandler(EntidadeEmUsoException.class)
     public ProblemDetail handleEntidadeEmUso(EntidadeEmUsoException ex, HttpServletRequest request) {
         return ProblemDetailUtils.buildProblem(
                 HttpStatus.CONFLICT,
                 "Conflito de dados",
-                ex.getMessage(), // Ex: "Já existe uma ferramenta com este QR Code"
-                request.getRequestURI()
-        );
-    }
-
-    // --- 400 BAD REQUEST (Erro de Negócio genérico) ---
-    @ExceptionHandler(NegocioException.class)
-    public ProblemDetail handleNegocioException(NegocioException ex, HttpServletRequest request) {
-        return ProblemDetailUtils.buildProblem(
-                HttpStatus.BAD_REQUEST,
-                "Violação de regra de negócio",
                 ex.getMessage(),
                 request.getRequestURI()
         );
     }
 
-    // --- 400 BAD REQUEST (Validação de Campos @Valid) ---
-    // Este pega erros automáticos do Spring Validation (ex: @NotNull, @Email)
+    @ExceptionHandler(NegocioException.class)
+    public ProblemDetail handleNegocioException(NegocioException ex, HttpServletRequest request) {
+        return ProblemDetailUtils.buildProblem(
+                HttpStatus.BAD_REQUEST,
+                "Violacao de regra de negocio",
+                ex.getMessage(),
+                request.getRequestURI()
+        );
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ProblemDetail handleValidationErrors(MethodArgumentNotValidException ex, HttpServletRequest request) {
         ProblemDetail problem = ProblemDetailUtils.buildProblem(
                 HttpStatus.BAD_REQUEST,
-                "Erro de validação",
-                "Um ou mais campos estão inválidos",
+                "Erro de validacao",
+                "Um ou mais campos estao invalidos",
                 request.getRequestURI()
         );
 
@@ -84,10 +80,18 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
-    // --- 500 INTERNAL SERVER ERROR (Genérico) ---
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ProblemDetail handleHttpMessageNotReadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        return ProblemDetailUtils.buildProblem(
+                HttpStatus.BAD_REQUEST,
+                "Erro de validacao",
+                "O corpo da requisicao esta invalido ou contem valores incompativeis.",
+                request.getRequestURI()
+        );
+    }
+
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleGeneralException(Exception ex, HttpServletRequest request) {
-        // Logar o erro real no console é importante aqui
         ex.printStackTrace();
 
         return ProblemDetailUtils.buildProblem(
@@ -98,59 +102,40 @@ public class GlobalExceptionHandler {
         );
     }
 
-    /* AGUARDANDO IMPLEMENTAÇÃO DO SPRING SECURITY
-    // --- 401 UNAUTHORIZED ---
-    @ExceptionHandler(org.springframework.security.core.AuthenticationException.class)
-    public ProblemDetail handleAuthenticationException(Exception ex, HttpServletRequest request) {
-        return ProblemDetailUtils.buildProblem(
-                HttpStatus.UNAUTHORIZED,
-                "Não autenticado",
-                "Você precisa estar logado para acessar este recurso.",
-                request.getRequestURI()
-        );
-    }
-
-    // --- 403 FORBIDDEN ---
-    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
-    public ProblemDetail handleAccessDeniedException(Exception ex, HttpServletRequest request) {
-        return ProblemDetailUtils.buildProblem(
-                HttpStatus.FORBIDDEN,
-                "Acesso proibido",
-                "Você não tem permissão para realizar esta ação.",
-                request.getRequestURI()
-        );
-    }*/
-
-    // 1. Usuário não existe ou senha errada (O Spring Security não diferencia os dois por segurança)
     @ExceptionHandler(BadCredentialsException.class)
     public ProblemDetail handleBadCredentialsException(BadCredentialsException ex) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "E-mail ou senha incorretos.");
-        pd.setTitle("Credenciais Inválidas");
+        pd.setTitle("Credenciais Invalidas");
         return pd;
     }
 
-    // 2. O usuário existe e a senha está certa, mas o campo "ativo" está como false no banco
     @ExceptionHandler(DisabledException.class)
     public ProblemDetail handleDisabledException(DisabledException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Sua conta está inativa. Entre em contato com o administrador.");
-        pd.setTitle("Usuário Inativo");
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED,
+                "Sua conta esta inativa. Entre em contato com o administrador."
+        );
+        pd.setTitle("Usuario Inativo");
         return pd;
     }
 
-    // 3. O usuário tentou acessar uma rota sem enviar o Token JWT (ou o token expirou)
     @ExceptionHandler(AuthenticationException.class)
     public ProblemDetail handleAuthenticationException(AuthenticationException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Autenticação ausente ou token inválido/expirado.");
-        pd.setTitle("Não Autenticado");
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED,
+                "Autenticacao ausente ou token invalido/expirado."
+        );
+        pd.setTitle("Nao Autenticado");
         return pd;
     }
 
-    // 4. O usuário mandou um Token válido, mas o perfil dele não tem permissão para a rota (ex: TECNICO tentando ver lista de usuários)
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail handleAccessDeniedException(AccessDeniedException ex) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Você não tem permissão para acessar este recurso.");
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN,
+                "Voce nao tem permissao para acessar este recurso."
+        );
         pd.setTitle("Acesso Negado");
         return pd;
     }
-
 }

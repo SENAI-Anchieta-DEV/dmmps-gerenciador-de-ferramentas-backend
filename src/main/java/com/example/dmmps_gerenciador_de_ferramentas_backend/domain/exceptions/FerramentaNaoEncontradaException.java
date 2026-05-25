@@ -4,9 +4,10 @@ import java.util.UUID;
 
 public class FerramentaNaoEncontradaException extends RecursoNaoEncontradoException {
     public FerramentaNaoEncontradaException(UUID id) {
-        super(String.format("Não existe um cadastro de ferramenta com código %d", id));
+        super(String.format("Nao existe um cadastro de ferramenta com codigo %s", id));
     }
+
     public FerramentaNaoEncontradaException(String message) {
-    super(message);
+        super(message);
     }
 }
